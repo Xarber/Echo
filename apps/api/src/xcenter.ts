@@ -38,7 +38,7 @@ export function registerXCenter(
     callback.password ||
     callback.search ||
     callback.hash ||
-    callback.pathname !== "/api/auth/xcenter/callback"
+    callback.pathname !== "/api/account/callback"
   )
     throw new Error("Invalid Echo X-Center callback configuration");
 
@@ -194,7 +194,7 @@ export function registerXCenter(
       .header("Referrer-Policy", "no-referrer")
       .redirect(url.href);
   });
-  app.get("/auth/xcenter/callback", async (req, reply) => {
+  app.get("/account/callback", async (req, reply) => {
     reply
       .header("Cache-Control", "no-store")
       .header("Referrer-Policy", "no-referrer");

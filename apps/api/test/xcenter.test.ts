@@ -14,7 +14,7 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
   const config = {
     XCENTER_CLIENT_ID: "test-client",
     XCENTER_CLIENT_SECRET: "test-only",
-    XCENTER_REDIRECT_URI: "https://echo.example/api/auth/xcenter/callback",
+    XCENTER_REDIRECT_URI: "https://echo.example/api/account/callback",
     XCENTER_DATABASE_KEY: "",
   };
   const previous = Object.fromEntries(

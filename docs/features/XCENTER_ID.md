@@ -8,7 +8,7 @@ because these versions are distributed by the upstream source repository.
 
 Set `XCENTER_CLIENT_ID`, `XCENTER_CLIENT_SECRET` and `XCENTER_REDIRECT_URI`
 on the Echo API only. The intended callback is
-`https://echo.xcenter.it/api/auth/xcenter/callback`. It must appear in the
+`https://echo.xcenter.it/api/account/callback`. It must appear in the
 existing confidential Echo registration and be activated before configuration.
 The OAuth secret is managed outside Git. Keep the existing credential pair.
 
