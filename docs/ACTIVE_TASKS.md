@@ -14,7 +14,7 @@ groups dependent work. Release operations follow implementation and validation.
 | E07 | Release downloads and install options | Implemented in part | d2b36d0 adds stable discovery and PWA prompt. Validate against real release assets and add applicable alternative installers. |
 | E08 | UADS quality, evidence, release and operations | Implemented in part | a292ccf adds initial declarations and validator. Expand enforceable gates, recovery evidence and release automation. |
 | E09 | Build, publication and X-Center deployment | Queued | Validate eligible artifacts and stage deployment. Prior X-Center connection failed; recheck independently. |
-| E10 | X-Center ID registration and account integration | In Progress | Managed web and iOS handoff and explicit legacy linking are implemented. Live authorization is blocked by `invalid_redirect_uri`; inspect the signed-in Developer Portal. Android App Links and real FIDO2 verification remain. |
+| E10 | X-Center ID registration and account integration | In Progress | Managed web and iOS handoff and explicit legacy linking are implemented. Web and API are deployed at `866cb07`. The provider accepts `/api/account/callback`; account-holder sign-in, Android App Links and real FIDO2 verification remain. |
 | E11 | X-Center ID settings and journal-entry sync | In Progress | Depends on E10. Echo API entry synchronization can use the linked account. Explicit theme and update-preference transfer with revision checks is implemented. Hosted private `app_data` and live cross-device verification remain. |
 | E12 | X-Center ID service data | In Progress | Depends on E10. Managed server SDK readiness probe is implemented. App verification, database key provisioning, and actual service data integration remain. |
 

@@ -39,8 +39,15 @@ The OAuth secret is managed outside Git. Keep the existing credential pair.
 
 ## Verification
 
-The provider rejected the intended callback with `invalid_redirect_uri`
-on November 27, 2026. The Developer Portal required sign-in. The owner must
-sign in and confirm the existing Echo registration's exact URLs. Verify
-passkey and real FIDO2 enrollment/sign-in, consent and revocation, native
-runtime, and account isolation before enabling the integration.
+On November 27, 2026, the provider accepted the confirmed callback
+`https://echo.xcenter.it/api/account/callback`. X-Center serves the web
+application and API from `866cb07124ab1d53b2a6ccf6f5ef365c173edaf4`.
+Staging and live checks exercised callback rejection without a browser
+transaction, provider redirect and pending pickup. The full sign-in still
+requires an account holder to authenticate. Verify passkey and real FIDO2
+enrollment/sign-in, consent and revocation, native runtime, and live account
+isolation before treating this integration as complete.
+
+The appliance keeps the previous web export, tagged API image and consistent
+SQLite backup. The API override reads credentials from a root-only file under
+the appliance's secrets directory.
