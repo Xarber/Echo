@@ -18,6 +18,7 @@ import {
 } from "@echo/core";
 import { openDatabase } from "./database.ts";
 import { providerInfo, runAI } from "./ai.ts";
+import { registerXCenter } from "./xcenter.ts";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 function passwordHash(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -83,6 +84,7 @@ export async function buildServer(
     );
     return token;
   }
+  registerXCenter(app, db, session, owner);
   app.get("/health", async () => ({
     status: "ok",
     version: VERSION,
@@ -133,9 +135,11 @@ export async function buildServer(
         .get(body.email) as { id: string; password: string } | undefined;
       const valid = passwordMatches(
         body.password,
-        user?.password || missingUserHash,
+        user?.password && user.password !== "external"
+          ? user.password
+          : missingUserHash,
       );
-      if (!user || !valid)
+      if (!user || user.password === "external" || !valid)
         return reply.code(401).send({ message: "Invalid email or password" });
       return { token: session(user.id), userId: user.id };
     },
@@ -149,9 +153,20 @@ export async function buildServer(
   });
   app.get("/account", async (req) => {
     const id = await owner(req);
-    return db
-      .prepare("SELECT id,email,created_at FROM users WHERE id=?")
+    const account = db
+      .prepare(
+        "SELECT id,email,created_at,password='external' AS external FROM users WHERE id=?",
+      )
       .get(id);
+    if (!account) return null;
+    const { external, email, ...publicAccount } = account;
+    const xcenter = Boolean(
+      process.env.XCENTER_REDIRECT_URI &&
+      process.env.XCENTER_CLIENT_ID &&
+      process.env.XCENTER_CLIENT_SECRET &&
+      db.prepare("SELECT 1 FROM xcenter_identities WHERE user_id=?").get(id),
+    );
+    return { ...publicAccount, email: external ? null : email, xcenter };
   });
   app.delete("/account", async (req) => {
     const id = await owner(req);

@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type { FastifyInstance } from "fastify";
+import {
+  createServiceClient,
+  createXCenterOIDC,
+  issuer,
+  type LoginTransaction,
+} from "@xcenter-id/server";
+import { z } from "zod";
+
+const proofSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+const cookieName = "__Host-echo-xid";
+const browserCookie = (value: string, age: number) =>
+  `${cookieName}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
+
+export function registerXCenter(
+  app: FastifyInstance,
+  db: DatabaseSync,
+  issue: (user: string) => string,
+  findOwner: (request: {
+    headers: { authorization?: string };
+  }) => Promise<string>,
+) {
+  const {
+    XCENTER_CLIENT_ID: clientId,
+    XCENTER_CLIENT_SECRET: clientSecret,
+    XCENTER_REDIRECT_URI: redirectUri,
+  } = process.env;
+  if (!clientId || !clientSecret || !redirectUri) return;
+  const callback = new URL(redirectUri);
+  if (
+    callback.protocol !== "https:" ||
+    callback.username ||
+    callback.password ||
+    callback.search ||
+    callback.hash ||
+    callback.pathname !== "/api/auth/xcenter/callback"
+  )
+    throw new Error("Invalid Echo X-Center callback configuration");
+
+  const databaseKey = process.env.XCENTER_DATABASE_KEY;
+  if (databaseKey) {
+    const service = createServiceClient({ clientId, databaseKey, file: false });
+    app.get("/auth/xcenter/service-status", async (req, reply) => {
+      await findOwner(req);
+      try {
+        await service.records.list("service_status", {
+          signal: AbortSignal.timeout(5000),
+        });
+        return { ready: true };
+      } catch {
+        return reply
+          .code(503)
+          .send({ message: "Echo service storage is unavailable." });
+      }
+    });
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS xcenter_identities (
+      issuer TEXT NOT NULL, subject TEXT NOT NULL,
+      user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(issuer, subject)
+    );
+    CREATE TABLE IF NOT EXISTS xcenter_settings (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, settings TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS xcenter_logins (
+      id TEXT PRIMARY KEY, proof TEXT NOT NULL, expiry INTEGER NOT NULL,
+      link_user TEXT REFERENCES users(id) ON DELETE CASCADE,
+      browser TEXT, state TEXT UNIQUE, tx TEXT, subject TEXT
+    );
+  `);
+
+  let sdk: ReturnType<typeof createXCenterOIDC> | undefined;
+  function oidc() {
+    return (sdk ??= createXCenterOIDC({
+      clientId,
+      clientSecret,
+      redirectUri,
+      file: false,
+      scopes: ["openid", "profile"],
+    }).catch((error) => {
+      sdk = undefined;
+      throw error;
+    }));
+  }
+  app.get("/auth/xcenter", async (_, reply) =>
+    reply.header("Cache-Control", "no-store").send({ clientId }),
+  );
+  async function linkedOwner(req: { headers: { authorization?: string } }) {
+    const id = await findOwner(req);
+    if (!db.prepare("SELECT 1 FROM xcenter_identities WHERE user_id=?").get(id))
+      throw Object.assign(new Error("Link your X-Center ID first"), {
+        statusCode: 403,
+      });
+    return id;
+  }
+  const settingsSchema = z
+    .object({
+      theme: z.enum(["system", "light", "dark"]),
+      autoCheck: z.boolean(),
+    })
+    .strict();
+  app.get("/auth/xcenter/settings", async (req) => {
+    const id = await linkedOwner(req);
+    const row = db
+      .prepare("SELECT revision,settings FROM xcenter_settings WHERE user_id=?")
+      .get(id) as { revision: number; settings: string } | undefined;
+    return row
+      ? {
+          revision: row.revision,
+          settings: settingsSchema.parse(JSON.parse(row.settings)),
+        }
+      : { revision: 0, settings: null };
+  });
+  app.put("/auth/xcenter/settings", async (req, reply) => {
+    const id = await linkedOwner(req);
+    const { revision, settings } = z
+      .object({
+        revision: z.number().int().nonnegative(),
+        settings: settingsSchema,
+      })
+      .parse(req.body);
+    const payload = JSON.stringify(settings);
+    const result =
+      revision === 0
+        ? db
+            .prepare("INSERT OR IGNORE INTO xcenter_settings VALUES(?,1,?)")
+            .run(id, payload)
+        : db
+            .prepare(
+              "UPDATE xcenter_settings SET settings=?,revision=revision+1 WHERE user_id=? AND revision=?",
+            )
+            .run(payload, id, revision);
+    if (!result.changes)
+      return reply
+        .code(409)
+        .send({
+          message:
+            "Saved settings changed on another device. Reload them before trying again.",
+        });
+    return { revision: revision + 1, settings };
+  });
+  app.post(
+    "/auth/xcenter/prepare",
+    { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const { challenge } = z
+        .object({ challenge: proofSchema })
+        .parse(req.body);
+      const user = req.headers.authorization ? await findOwner(req) : null;
+      const id = randomBytes(32).toString("hex");
+      db.prepare("DELETE FROM xcenter_logins WHERE expiry <= ?").run(
+        Date.now(),
+      );
+      db.prepare(
+        "INSERT INTO xcenter_logins (id,proof,expiry,link_user) VALUES(?,?,?,?)",
+      ).run(id, challenge, Date.now() + 10 * 60_000, user);
+      return reply.header("Cache-Control", "no-store").send({
+        id,
+        url: new URL(`/api/auth/xcenter/start/${id}`, callback).href,
+      });
+    },
+  );
+  app.get("/auth/xcenter/start/:id", async (req, reply) => {
+    const { id } = z.object({ id: proofSchema }).parse(req.params);
+    const { url, transaction } = await (await oidc()).begin();
+    const key = randomBytes(32).toString("hex");
+    const row = db
+      .prepare(
+        `UPDATE xcenter_logins SET browser=?,state=?,tx=?
+      WHERE id=? AND expiry>? AND state IS NULL`,
+      )
+      .run(
+        digest(key),
+        transaction.state,
+        JSON.stringify(transaction),
+        id,
+        Date.now(),
+      );
+    if (!row.changes)
+      return reply
+        .code(410)
+        .send({ message: "Sign-in expired. Please try again." });
+    return reply
+      .header("Set-Cookie", browserCookie(key, 600))
+      .header("Cache-Control", "no-store")
+      .header("Referrer-Policy", "no-referrer")
+      .redirect(url.href);
+  });
+  app.get("/auth/xcenter/callback", async (req, reply) => {
+    reply
+      .header("Cache-Control", "no-store")
+      .header("Referrer-Policy", "no-referrer");
+    const url = new URL(callback);
+    url.search = req.url.slice(
+      req.url.indexOf("?") < 0 ? req.url.length : req.url.indexOf("?"),
+    );
+    const key = req.headers.cookie
+      ?.split(/;\s*/)
+      .find((value) => value.startsWith(`${cookieName}=`))
+      ?.slice(cookieName.length + 1);
+    const state = url.searchParams.get("state");
+    if (!key || !state)
+      return reply
+        .code(400)
+        .send("Sign-in expired. Return to Echo and try again.");
+    const row = db
+      .prepare(
+        `SELECT id,tx FROM xcenter_logins
+      WHERE state=? AND browser=? AND expiry>? AND tx IS NOT NULL`,
+      )
+      .get(state, digest(key), Date.now()) as
+      { id: string; tx: string } | undefined;
+    if (!row)
+      return reply
+        .code(400)
+        .send("Sign-in expired. Return to Echo and try again.");
+    db.prepare("UPDATE xcenter_logins SET tx=NULL WHERE id=?").run(row.id);
+    reply.header("Set-Cookie", browserCookie("", 0));
+    try {
+      const { identity } = await (
+        await oidc()
+      ).complete(url, JSON.parse(row.tx) as LoginTransaction);
+      if (!identity.sub) throw new Error("Missing account identity");
+      db.prepare(
+        "UPDATE xcenter_logins SET subject=? WHERE id=? AND expiry>?",
+      ).run(identity.sub, row.id, Date.now());
+      return reply.redirect(new URL("/?echoAccount=complete", callback).href);
+    } catch {
+      db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(row.id);
+      return reply.redirect(new URL("/?echoAccount=retry", callback).href);
+    }
+  });
+  app.post("/auth/xcenter/claim", async (req, reply) => {
+    const { id, proof } = z
+      .object({ id: proofSchema, proof: proofSchema })
+      .parse(req.body);
+    reply.header("Cache-Control", "no-store");
+    const linkOwner = req.headers.authorization ? await findOwner(req) : null;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = db
+        .prepare(
+          "SELECT subject,link_user FROM xcenter_logins WHERE id=? AND proof=? AND expiry>?",
+        )
+        .get(id, digest(proof), Date.now()) as
+        { subject: string | null; link_user: string | null } | undefined;
+      if (!row) {
+        db.exec("ROLLBACK");
+        return reply
+          .code(410)
+          .send({ message: "Sign-in expired. Please try again." });
+      }
+      if (row.link_user !== linkOwner) {
+        db.exec("ROLLBACK");
+        return reply
+          .code(403)
+          .send({ message: "Sign-in account changed. Start again." });
+      }
+      if (!row.subject) {
+        db.exec("ROLLBACK");
+        return reply.code(202).send({ pending: true });
+      }
+      const existing = db
+        .prepare(
+          "SELECT user_id FROM xcenter_identities WHERE issuer=? AND subject=?",
+        )
+        .get(issuer, row.subject) as { user_id: string } | undefined;
+      if (
+        row.link_user &&
+        (existing
+          ? existing.user_id !== row.link_user
+          : db
+              .prepare("SELECT 1 FROM xcenter_identities WHERE user_id=?")
+              .get(row.link_user))
+      ) {
+        db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(id);
+        db.exec("COMMIT");
+        return reply
+          .code(409)
+          .send({
+            message: "That X-Center ID is already linked to another account.",
+          });
+      }
+      const userId = existing?.user_id ?? row.link_user ?? randomUUID();
+      if (!existing) {
+        if (!row.link_user)
+          db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
+            userId,
+            `${userId}@xcenter.invalid`,
+            "external",
+            new Date().toISOString(),
+          );
+        db.prepare("INSERT INTO xcenter_identities VALUES(?,?,?)").run(
+          issuer,
+          row.subject,
+          userId,
+        );
+      }
+      db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(id);
+      const token = issue(userId);
+      db.exec("COMMIT");
+      return { userId, token };
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  });
+}

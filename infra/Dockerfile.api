@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/client/package.json apps/client/package.json
 COPY packages/core/package.json packages/core/package.json
+COPY vendor vendor
 RUN npm ci --omit=dev --workspace=@echo/api --include-workspace-root=false
 COPY apps/api apps/api
 COPY packages/core packages/core

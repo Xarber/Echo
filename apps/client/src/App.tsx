@@ -1,3 +1,4 @@
+import { resumeXCenterWebSignIn } from "./XCenterAccount";
 import { Introduction } from "./Introduction";
 import { developerOptionsEnabled } from "./deployment";
 import { MaterialSurface } from "./MaterialSurface";
@@ -94,6 +95,12 @@ export default function App({ tabPath }: { tabPath?: string } = {}) {
     initialization ??= initialize();
     void initialization;
   }, []);
+  useEffect(() => {
+    if (!activeRoute || !store.loaded || Platform.OS !== "web") return;
+    void Promise.resolve().then(resumeXCenterWebSignIn)
+      .then((signedIn) => { if (signedIn) setMessage("Signed in with X-Center ID"); })
+      .catch((error) => setMessage(error.message));
+  }, [activeRoute, store.loaded]);
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => setMessage(""), 6500);

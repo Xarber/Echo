@@ -7,6 +7,7 @@ Start with [architecture](ARCHITECTURE.md), [feature status](FEATURES.md), [vali
 - [AI providers and consent](AI.md)
 - [API contracts](API.md)
 - [Synchronization](SYNCHRONIZATION.md)
+- [X-Center ID integration](features/XCENTER_ID.md)
 - [Privacy](PRIVACY.md), [security](SECURITY.md)
 - [Development](DEVELOPMENT.md), [testing](TESTING.md)
 - [Deployment](DEPLOYMENT.md), [releases](RELEASES.md)

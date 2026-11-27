@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@echo/core": "*",
-    "fastify": "5.12.8",
     "@fastify/cors": "^11.0.0",
     "@fastify/rate-limit": "^10.0.0",
-    "zod": "^4.0.0",
-    "tsx": "^4.20.0"
+    "@xcenter-id/client": "file:../../vendor/xcenter-id-client-0.7.0.tgz",
+    "@xcenter-id/server": "file:../../vendor/xcenter-id-server-0.7.0.tgz",
+    "fastify": "5.12.8",
+    "tsx": "^4.20.0",
+    "zod": "^4.0.0"
   },
   "license": "AGPL-3.0-only"
 }

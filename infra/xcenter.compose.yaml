@@ -6,6 +6,10 @@ services:
     environment:
       BUILD_COMMIT: ${BUILD_COMMIT:?Set the deployed Git commit}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      XCENTER_CLIENT_ID: ${XCENTER_CLIENT_ID:-}
+      XCENTER_CLIENT_SECRET: ${XCENTER_CLIENT_SECRET:-}
+      XCENTER_REDIRECT_URI: ${XCENTER_REDIRECT_URI:-}
+      XCENTER_DATABASE_KEY: ${XCENTER_DATABASE_KEY:-}
       CORS_ORIGINS: https://echo.xcenter.it
     ports: ["127.0.0.1:18841:4280"]
     volumes: ["echo-data:/data"]

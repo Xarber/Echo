@@ -5,6 +5,7 @@ import {
   productionBuild,
   missingProductionEndpoint,
 } from "./deployment";
+import { XCenterAccount } from "./XCenterAccount";
 import { ServerSwitcher } from "./ServerSwitcher";
 import React, { useState } from "react";
 import { View, Pressable, Text, Platform } from "react-native";
@@ -77,6 +78,7 @@ export function Settings({
       <Label size={30} bold>
         Your space, your rules.
       </Label>
+      <XCenterAccount notify={notify} />
       <Section title="Appearance">
         <Card>
           <Row>

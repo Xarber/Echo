@@ -224,6 +224,21 @@ export const switchDeveloperServer = (input: string | undefined) =>
     });
   });
 
+export async function getSyncSessionForOrigin(origin: string) {
+  if (
+    activeApiUrl(state.meta.preferences) !== origin ||
+    (state.meta.syncOrigin && state.meta.syncOrigin !== origin)
+  )
+    throw new Error("The server changed while signing in.");
+  const token = state.meta.syncOrigin === origin ? await getSession() : null;
+  if (
+    activeApiUrl(state.meta.preferences) !== origin ||
+    (token && state.meta.syncOrigin !== origin)
+  )
+    throw new Error("The server changed while signing in.");
+  return token;
+}
+
 export async function api(path: string, body?: unknown, method?: string) {
   if (
     missingProductionEndpoint &&
@@ -274,26 +289,33 @@ export async function authenticate(
     email,
     password,
   });
+  await bindSyncSession(origin, data);
+  return data;
+}
+export async function bindSyncSession(
+  origin: string,
+  data: { userId: string; token: string },
+) {
   await exclusive(async () => {
     if (origin !== activeApiUrl(state.meta.preferences))
       throw new Error("The server changed while signing in. Please try again.");
     if (state.meta.accountId && state.meta.accountId !== data.userId) {
-      await fetch(`${activeApiUrl(state.meta.preferences)}/auth/logout`, {
+      await fetch(`${origin}/auth/logout`, {
         method: "POST",
+        redirect: "error",
         headers: { Authorization: `Bearer ${data.token}` },
       });
       throw new Error(
-        "This diary is bound to a different sync account. Export a backup and reset sync binding before switching accounts.",
+        "This diary is bound to a different sync account. Sign in with that account or export a backup before resetting the binding.",
       );
     }
-    await saveSession(data.token);
     await save(state.records, {
       ...state.meta,
       accountId: data.userId,
-      syncOrigin: activeApiUrl(state.meta.preferences),
+      syncOrigin: origin,
     });
+    await saveSession(data.token);
   });
-  return data;
 }
 export async function resetSyncBinding() {
   await clearSession();
