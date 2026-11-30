@@ -27,8 +27,8 @@ for the pinned SDK, privacy boundary, and deployment configuration.
 November 30 identity follow-up: `4768e5a` removes password registration and
 sign-in from the client and API. Existing authenticated sessions can migrate
 by linking X-Center ID to the same diary account. Type checking, 23 automated
-tests, structural validation, and the production web export passed. Deployment
-staging was blocked by an SSH timeout to the X-Center appliance. Retry the
-API image staging and promote the matching Web export with the previous
-deployment retained. Verify both removed password routes and the live
-X-Center ID flow.
+tests, structural validation, and the production web export passed. The first SSH connection timed out. The retry deployed the API and matching
+Web export at `4768e5a` with the previous deployment retained. Appliance
+HTTPS verification confirmed both password routes return 404 and the callback
+remains reachable. Three Chrome regression tests passed. Full provider
+sign-in still requires an account holder.
