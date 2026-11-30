@@ -23,3 +23,12 @@ Repository Ideas has zero pending, approved or deferred entries.
 
 E10–E12 resumed November 27. See [integration details](features/XCENTER_ID.md)
 for the pinned SDK, privacy boundary, and deployment configuration.
+
+November 30 identity follow-up: `4768e5a` removes password registration and
+sign-in from the client and API. Existing authenticated sessions can migrate
+by linking X-Center ID to the same diary account. Type checking, 23 automated
+tests, structural validation, and the production web export passed. Deployment
+staging was blocked by an SSH timeout to the X-Center appliance. Retry the
+API image staging and promote the matching Web export with the previous
+deployment retained. Verify both removed password routes and the live
+X-Center ID flow.
