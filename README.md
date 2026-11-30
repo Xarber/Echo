@@ -57,7 +57,7 @@ npm run db:migrate
 node --env-file=.env --import tsx apps/api/src/main.ts
 ```
 
-Set `ALLOW_REGISTRATION=true` only while creating approved accounts. In Echo Settings, save the server URL, register/sign in, then choose **Sync now**. Remote servers require HTTPS. Default: local-only diary, manual sync, AI disabled.
+Configure [X-Center ID](/docs/features/XCENTER_ID.md) on the server. In Echo Settings, sign in with X-Center ID, then choose **Sync now**. Remote servers require HTTPS. Default: local-only diary, manual sync, AI disabled.
 
 For Ollama, install/configure your own runtime separately, choose an actually installed model and set `AI_PROVIDER=ollama`, `AI_ENDPOINT=http://localhost:11434`, `AI_MODEL=<installed-model>`. For OpenAI-compatible services, use `AI_PROVIDER=compatible`, an HTTPS API base such as `https://your-provider.example/v1`, and server-only `AI_API_KEY`. See [AI configuration](docs/AI.md). No runtime/model is installed automatically.
 

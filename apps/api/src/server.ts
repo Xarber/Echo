@@ -2,13 +2,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
-import {
-  randomBytes,
-  scryptSync,
-  timingSafeEqual,
-  createHash,
-  randomUUID,
-} from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import {
   recordSchema,
@@ -20,22 +14,8 @@ import { openDatabase } from "./database.ts";
 import { providerInfo, runAI } from "./ai.ts";
 import { registerXCenter } from "./xcenter.ts";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
-function passwordHash(password: string) {
-  const salt = randomBytes(16).toString("hex");
-  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
-}
-function passwordMatches(password: string, stored: string) {
-  const [salt, hash] = stored.split(":");
-  return timingSafeEqual(
-    scryptSync(password, salt, 64),
-    Buffer.from(hash, "hex"),
-  );
-}
-export async function buildServer(
-  options: { databasePath?: string; allowRegistration?: boolean } = {},
-) {
+export async function buildServer(options: { databasePath?: string } = {}) {
   const db = openDatabase(options.databasePath);
-  const missingUserHash = passwordHash("dummy-password-value");
   const app = Fastify({ logger: false, bodyLimit: 20_000_000 });
   const origins = (
     process.env.CORS_ORIGINS || "http://localhost:8081,http://localhost:4173"
@@ -91,59 +71,6 @@ export async function buildServer(
     commit: process.env.BUILD_COMMIT || "development",
   }));
   app.get("/ai/config", async () => providerInfo());
-  const credentials = z.object({
-    email: z
-      .email()
-      .max(254)
-      .transform((e) => e.toLowerCase()),
-    password: z.string().min(12).max(128),
-  });
-  app.post(
-    "/auth/register",
-    { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
-    async (req, reply) => {
-      if (!(
-        options.allowRegistration ?? process.env.ALLOW_REGISTRATION === "true"
-      ))
-        return reply.code(403).send({
-          message: "Registration is disabled by the server administrator",
-        });
-      const body = credentials.parse(req.body);
-      const userId = randomUUID();
-      try {
-        db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
-          userId,
-          body.email,
-          passwordHash(body.password),
-          new Date().toISOString(),
-        );
-      } catch {
-        return reply
-          .code(409)
-          .send({ message: "Unable to register this account" });
-      }
-      return { token: session(userId), userId };
-    },
-  );
-  app.post(
-    "/auth/login",
-    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
-    async (req, reply) => {
-      const body = credentials.parse(req.body);
-      const user = db
-        .prepare("SELECT id,password FROM users WHERE email=?")
-        .get(body.email) as { id: string; password: string } | undefined;
-      const valid = passwordMatches(
-        body.password,
-        user?.password && user.password !== "external"
-          ? user.password
-          : missingUserHash,
-      );
-      if (!user || user.password === "external" || !valid)
-        return reply.code(401).send({ message: "Invalid email or password" });
-      return { token: session(user.id), userId: user.id };
-    },
-  );
   app.post("/auth/logout", async (req) => {
     await owner(req);
     db.prepare("DELETE FROM sessions WHERE token_hash=?").run(

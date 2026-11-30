@@ -5,10 +5,10 @@ No deployment is performed by creating these files.
 ## Local services
 
 1. `npm ci`; `cp .env.example .env`.
-2. Configure ALLOW_REGISTRATION/CORS_ORIGINS/provider variables.
+2. Configure CORS origins and the X-Center ID server variables.
 3. `npm run db:migrate`; `node --env-file=.env --import tsx apps/api/src/main.ts`.
 4. `npm run build:web`; `npm run preview`.
-5. Verify `/health`; save server URL in Settings; register/sign in; explicitly synchronize.
+5. Verify `/health`; save server URL in Settings; sign in with X-Center ID; explicitly synchronize.
 
 ## Docker
 
@@ -40,8 +40,7 @@ with `BUILD_COMMIT=<sha> docker compose -p echo -f infra/xcenter.compose.yaml up
 The appliance's existing HTTPS Nginx includes the dedicated Echo virtual host
 from `infra/echo.xcenter.nginx.conf`. API and Web use loopback ports 18841
 and 18840 respectively. SQLite uses Echo's dedicated persistent volume.
-Registration can be disabled with `ALLOW_REGISTRATION=false`. AI is unavailable
-until a provider is intentionally configured.
+X-Center ID supplies account sign-in. AI is unavailable until a provider is intentionally configured.
 
 Before updating, retain the prior Web export, API image and a consistent SQLite
 backup. Check both loopback services before promotion. Run `nginx -t` before

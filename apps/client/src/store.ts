@@ -279,19 +279,6 @@ export async function api(path: string, body?: unknown, method?: string) {
   if (!response.ok) throw new Error(data.message || "Server request failed");
   return data;
 }
-export async function authenticate(
-  email: string,
-  password: string,
-  register: boolean,
-) {
-  const origin = activeApiUrl(state.meta.preferences);
-  const data = await api(register ? "/auth/register" : "/auth/login", {
-    email,
-    password,
-  });
-  await bindSyncSession(origin, data);
-  return data;
-}
 export async function bindSyncSession(
   origin: string,
   data: { userId: string; token: string },

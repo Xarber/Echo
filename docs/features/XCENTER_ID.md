@@ -17,7 +17,11 @@ The OAuth secret is managed outside Git. Keep the existing credential pair.
 - The provider supplies verified identity through OIDC. The SDK validates
   issuer, nonce, signed token, PKCE, and UserInfo. Echo links issuer and subject
   to an immutable local account ID. A signed-in legacy user can explicitly link
-  to their existing account; matching email addresses never link accounts.
+  to their existing account using an active Echo session. The link preserves the
+  existing account ID and records and retires its password hash. The service no
+  longer exposes password sign-in or registration. An expired legacy session
+  cannot establish ownership. Keep local data and backups intact in that case;
+  resolve server-only recovery through verified ownership before any transfer.
 - A short-lived browser cookie binds the callback to the initiating browser.
   Web session storage or the in-memory iOS flow holds a separate pickup proof.
   The API stores its digest and consumes it on successful pickup. The browser

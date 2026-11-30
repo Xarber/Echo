@@ -3,38 +3,49 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildServer } from "../src/server.ts";
 import { newEntry, editEntry, uid } from "@echo/core";
-const credentials = (name: string) => ({
-  email: `${name}@example.test`,
-  password: "a strong test password 123",
-});
-async function setup() {
-  const app = await buildServer({
-    databasePath: ":memory:",
-    allowRegistration: true,
-  });
-  const response = await app.inject({
-    method: "POST",
-    url: "/auth/register",
-    payload: credentials("one"),
-  });
-  const token = response.json().token;
-  const headers = { authorization: `Bearer ${token}` };
-  return { app, headers };
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openDatabase } from "../src/database.ts";
+
+function fixtureSession(path: string) {
+  const db = openDatabase(path);
+  try {
+    const id = uid();
+    const token = randomBytes(32).toString("hex");
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
+      id,
+      `${id}@example.test`,
+      "external",
+      new Date().toISOString(),
+    );
+    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+      createHash("sha256").update(token).digest("hex"),
+      id,
+      Date.now() + 60_000,
+    );
+    return { token, userId: id };
+  } finally {
+    db.close();
+  }
 }
-test("auth rejects anonymous access and wrong credentials; session revocation", async () => {
+async function setup() {
+  const directory = mkdtempSync(join(tmpdir(), "echo-api-fixture-"));
+  const path = join(directory, "echo.db");
+  const { token } = fixtureSession(path);
+  const app = await buildServer({ databasePath: path });
+  app.addHook("onClose", async () =>
+    rmSync(directory, { recursive: true, force: true }),
+  );
+  return { app, path, headers: { authorization: `Bearer ${token}` } };
+}
+test("auth rejects anonymous access and password endpoints; session revocation", async () => {
   const { app, headers } = await setup();
   try {
     assert.equal((await app.inject("/entries")).statusCode, 401);
-    assert.equal(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/auth/login",
-          payload: { ...credentials("one"), password: "incorrect password" },
-        })
-      ).statusCode,
-      401,
-    );
+    for (const url of ["/auth/login", "/auth/register"])
+      assert.equal((await app.inject({ method: "POST", url })).statusCode, 404);
     assert.equal(
       (await app.inject({ method: "GET", url: "/account", headers }))
         .statusCode,
@@ -55,7 +66,7 @@ test("auth rejects anonymous access and wrong credentials; session revocation", 
   }
 });
 test("two devices synchronize idempotently; conflicts preserve both versions; account isolation", async () => {
-  const { app, headers } = await setup();
+  const { app, headers, path } = await setup();
   try {
     const e = newEntry("original");
     const operation = { operationId: uid(), baseRevision: 0, record: e };
@@ -88,13 +99,7 @@ test("two devices synchronize idempotently; conflicts preserve both versions; ac
     ).json();
     assert.equal(pull.records.length, 1);
     assert.equal(pull.records[0].record.content, "device A");
-    const other = (
-      await app.inject({
-        method: "POST",
-        url: "/auth/register",
-        payload: credentials("two"),
-      })
-    ).json();
+    const other = fixtureSession(path);
     assert.equal(
       (
         await app.inject({
@@ -154,7 +159,7 @@ test("malformed records and invalid cursor fail validation; no partial batch wri
   }
 });
 test("account deletion revokes sessions and removes owned records", async () => {
-  const { app, headers } = await setup();
+  const { app, headers, path } = await setup();
   try {
     const e = newEntry("private");
     await app.inject({
@@ -174,13 +179,7 @@ test("account deletion revokes sessions and removes owned records", async () => 
       (await app.inject({ url: "/sync/pull", headers })).statusCode,
       401,
     );
-    const again = (
-      await app.inject({
-        method: "POST",
-        url: "/auth/register",
-        payload: credentials("one"),
-      })
-    ).json();
+    const again = fixtureSession(path);
     assert.equal(
       (
         await app.inject({
@@ -221,15 +220,9 @@ test("server records and sessions survive a real SQLite close/reopen", async () 
   const { join } = await import("node:path");
   const directory = mkdtempSync(join(tmpdir(), "echo-db-test-"));
   const path = join(directory, "echo.db");
-  let app = await buildServer({ databasePath: path, allowRegistration: true });
+  let app = await buildServer({ databasePath: path });
   try {
-    const login = (
-      await app.inject({
-        method: "POST",
-        url: "/auth/register",
-        payload: credentials("durable"),
-      })
-    ).json();
+    const login = fixtureSession(path);
     const headers = { authorization: `Bearer ${login.token}` };
     const entry = newEntry("Durable server fixture");
     await app.inject({

@@ -64,6 +64,66 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
       revision: 1,
       settings: payload.settings,
     });
+    const legacyToken = "legacy-session";
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
+      "legacy-id",
+      "legacy@example.test",
+      "retired-password-hash",
+      new Date().toISOString(),
+    );
+    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+      createHash("sha256").update(legacyToken).digest("hex"),
+      "legacy-id",
+      Date.now() + 60_000,
+    );
+    const legacyHeaders = { authorization: `Bearer ${legacyToken}` };
+    const linked = await app.inject({
+      method: "POST",
+      url: "/auth/xcenter/prepare",
+      headers: legacyHeaders,
+      payload: { challenge },
+    });
+    const linkId = linked.json().id;
+    db.prepare("UPDATE xcenter_logins SET subject=? WHERE id=?").run(
+      "legacy-provider-user",
+      linkId,
+    );
+    const linkRequest = {
+      method: "POST" as const,
+      url: "/auth/xcenter/claim",
+      payload: { id: linkId, proof },
+    };
+    assert.equal((await app.inject(linkRequest)).statusCode, 403);
+    const upgraded = await app.inject({
+      ...linkRequest,
+      headers: legacyHeaders,
+    });
+    assert.equal(upgraded.statusCode, 200);
+    assert.equal(upgraded.json().userId, "legacy-id");
+    assert.equal(
+      db.prepare("SELECT password FROM users WHERE id=?").get("legacy-id")
+        ?.password,
+      "external",
+    );
+    const returning = await app.inject({
+      method: "POST",
+      url: "/auth/xcenter/prepare",
+      payload: { challenge },
+    });
+    const returningId = returning.json().id;
+    db.prepare("UPDATE xcenter_logins SET subject=? WHERE id=?").run(
+      "legacy-provider-user",
+      returningId,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          ...linkRequest,
+          payload: { id: returningId, proof },
+        })
+      ).json().userId,
+      "legacy-id",
+    );
   } finally {
     db.close();
     await app.close();

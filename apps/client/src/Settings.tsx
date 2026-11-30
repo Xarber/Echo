@@ -29,8 +29,6 @@ import {
   preferences,
   backup,
   importBackup,
-  authenticate,
-  logout,
   synchronize,
   resetSyncBinding,
   resolveConflict,
@@ -55,8 +53,6 @@ export function Settings({
 }) {
   const { records, meta, syncing, error } = useStore();
   const [url, setUrl] = useState(meta.preferences.apiUrl);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [importing, setImporting] = useState<unknown>(null);
   const [deleteAccount, setDeleteAccount] = useState(false);
   const [resetBinding, setResetBinding] = useState(false);
@@ -208,44 +204,7 @@ export function Settings({
               back up entries on this device.
             </Label>
           )}
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-          <Field
-            label="Password (at least 12 characters)"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
-          <Row>
-            <Button
-              disabled={busy}
-              onPress={() =>
-                run(async () => {
-                  await authenticate(email, password, false);
-                  setPassword("");
-                }, "Signed in")
-              }
-            >
-              Sign in
-            </Button>
-            <Button
-              disabled={busy}
-              onPress={() =>
-                run(async () => {
-                  await authenticate(email, password, true);
-                  setPassword("");
-                }, "Account created")
-              }
-            >
-              Create account
-            </Button>
-            <Button onPress={() => run(logout, "Signed out")}>Sign out</Button>
-          </Row>
+          <Label muted>Sign in with X-Center ID to sync your diary.</Label>
           <Row>
             <Button
               primary

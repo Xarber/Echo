@@ -5,7 +5,6 @@ services:
       dockerfile: infra/Dockerfile.api
     environment:
       BUILD_COMMIT: ${BUILD_COMMIT:?Set the deployed Git commit}
-      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       XCENTER_CLIENT_ID: ${XCENTER_CLIENT_ID:-}
       XCENTER_CLIENT_SECRET: ${XCENTER_CLIENT_SECRET:-}
       XCENTER_REDIRECT_URI: ${XCENTER_REDIRECT_URI:-}

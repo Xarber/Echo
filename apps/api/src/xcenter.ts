@@ -139,12 +139,10 @@ export function registerXCenter(
             )
             .run(payload, id, revision);
     if (!result.changes)
-      return reply
-        .code(409)
-        .send({
-          message:
-            "Saved settings changed on another device. Reload them before trying again.",
-        });
+      return reply.code(409).send({
+        message:
+          "Saved settings changed on another device. Reload them before trying again.",
+      });
     return { revision: revision + 1, settings };
   });
   app.post(
@@ -283,11 +281,9 @@ export function registerXCenter(
       ) {
         db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(id);
         db.exec("COMMIT");
-        return reply
-          .code(409)
-          .send({
-            message: "That X-Center ID is already linked to another account.",
-          });
+        return reply.code(409).send({
+          message: "That X-Center ID is already linked to another account.",
+        });
       }
       const userId = existing?.user_id ?? row.link_user ?? randomUUID();
       if (!existing) {
@@ -298,6 +294,10 @@ export function registerXCenter(
             "external",
             new Date().toISOString(),
           );
+        if (row.link_user)
+          db.prepare(
+            "UPDATE users SET email=?,password='external' WHERE id=?",
+          ).run(`${userId}@xcenter.invalid`, userId);
         db.prepare("INSERT INTO xcenter_identities VALUES(?,?,?)").run(
           issuer,
           row.subject,

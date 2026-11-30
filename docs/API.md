@@ -3,8 +3,7 @@
 Default origin: `http://127.0.0.1:4280`; HTTPS is required for remote access. JSON requests/responses. Bearer sessions are opaque random credentials; send `Authorization: Bearer <session>` on protected routes. IDs in request payloads never select another account. CORS origins are explicitly configured; CORS is not authentication.
 
 - `GET /health`: status, app version, BUILD_COMMIT (or development).
-- `POST /auth/register`: `{email,password}`; administrator must enable registration. Minimum password length 12. Returns token/userId. No email verification/reset/passkey claim.
-- `POST /auth/login`: same fields; returns token/userId. Generic invalid-credential error; throttled.
+- X-Center ID is the sole identity source. See [the account integration](features/XCENTER_ID.md) for the managed sign-in and session handoff.
 - `POST /auth/logout`: revoke current session.
 - `GET /account`, `DELETE /account`: own metadata / destructive server account deletion.
 - `GET /entries`, `/entries/:id`, `/projects`, `/projects/:id`, `/collections`, `/collections/:id`, `/relationships`, `/relationships/:id`: live own records.
