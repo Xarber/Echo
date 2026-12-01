@@ -6,6 +6,7 @@ import {
   missingProductionEndpoint,
 } from "./deployment";
 import { XCenterAccount } from "./XCenterAccount";
+import { ScreenshotPreview } from "./ScreenshotPreview";
 import { ServerSwitcher } from "./ServerSwitcher";
 import React, { useState } from "react";
 import { View, Pressable, Text, Platform } from "react-native";
@@ -552,6 +553,7 @@ export function Developer({ notify }: { notify: (s: string) => void }) {
         Developer Options
       </Label>
       <ServerSwitcher />
+      <ScreenshotPreview />
       <Card>
         <Label bold>Diagnostics · no content or secrets</Label>
         <Label>

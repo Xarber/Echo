@@ -1,0 +1,27 @@
+name: Android compile verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: echo-android-compile-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    env:
+      CI: "1"
+      EXPO_PUBLIC_ECHO_PRODUCTION: "true"
+      EXPO_PUBLIC_ECHO_API_URL: https://echo.xcenter.it/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24", cache: npm }
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/client
+      - run: ./gradlew :app:compileReleaseSources -PreactNativeArchitectures=arm64-v8a
+        working-directory: apps/client/android

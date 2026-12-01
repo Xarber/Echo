@@ -197,6 +197,15 @@ test("editing draft survives reload and developer access expires", async ({
     .getByRole("button", { name: "Developer Options", exact: true })
     .click();
   await expect(page.getByText("Ideas for Echo", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Render Screenshots" }).click();
+  await expect(page.getByTestId("echo-journal-sample")).toContainText(
+    "The long way home",
+  );
+  await expect(
+    page.getByRole("button", { name: "Open The long way home" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Close sample preview" }).click();
+  await expect(page.getByTestId("echo-journal-sample")).toHaveCount(0);
   await page
     .getByLabel("Idea title", { exact: true })
     .fill("Improve native capture");

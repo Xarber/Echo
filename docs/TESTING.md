@@ -9,3 +9,12 @@ Generated traces/download artifacts remain under ignored artifacts/. Do not comm
 Native JS export is only a bundle check. Native compilation is a separate CI workflow. Simulator/emulator and physical-device checks remain separate and must be reported as unverified until performed. A successful container configuration file is not a container test. A provider mock is not genuine inference. See reports/VALIDATION.md for executed checks.
 
 Additional production-browser tests cover exact attachment export bytes/JSON round-trip, scoped mocked AI with explicit acceptance/source linkage, text Share Target draft protection, synthetic staged PWA update notes/activation, unreadable-record write protection, and multiple-tab writer locking.
+
+The manually dispatched **Android compile verification** workflow compiles
+release sources without the distribution keystore. Its result covers source
+compilation only. The signed APK and AAB still use the distribution workflow.
+
+Under Developer Options, **Render Screenshots** opens read-only Journal cards
+populated with deterministic sample entries. Capture the preview using the
+browser test tooling or the platform screenshot controls. The preview
+does not read or write the journal database or sync queue.

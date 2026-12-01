@@ -55,3 +55,9 @@ isolation before treating this integration as complete.
 The appliance keeps the previous web export, tagged API image and consistent
 SQLite backup. The API override reads credentials from a root-only file under
 the appliance's secrets directory.
+
+Once a verified app database key is provisioned, the operator can run
+`npm run service:receipt -w @echo/api` with the API's protected environment and
+the deployed `BUILD_COMMIT`. It writes a private, versioned deployment receipt
+keyed by commit and reads it back. Repeated invocations preserve an existing
+matching receipt. The record contains the service name and commit only.

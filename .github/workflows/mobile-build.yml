@@ -18,6 +18,7 @@ jobs:
     env:
       EXPO_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
       EXPO_PUBLIC_ECHO_API_URL: https://echo.xcenter.it/api
+      EXPO_PUBLIC_ECHO_PRODUCTION: "true"
       CI: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +72,7 @@ jobs:
     env:
       EXPO_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
       EXPO_PUBLIC_ECHO_API_URL: https://echo.xcenter.it/api
+      EXPO_PUBLIC_ECHO_PRODUCTION: "true"
       ECHO_KEYSTORE_PASSWORD: ${{ secrets.ECHO_KEYSTORE_PASSWORD }}
       ECHO_KEY_ALIAS: ${{ secrets.ECHO_KEY_ALIAS }}
       ECHO_KEY_PASSWORD: ${{ secrets.ECHO_KEY_PASSWORD }}

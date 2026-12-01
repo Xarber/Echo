@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "migrate": "tsx src/migrate.ts"
+    "migrate": "tsx src/migrate.ts",
+    "service:receipt": "tsx src/service-receipt.ts"
   },
   "dependencies": {
     "@echo/core": "*",

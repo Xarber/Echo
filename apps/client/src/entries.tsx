@@ -37,52 +37,51 @@ export function EntryCard({
   onOpen,
 }: {
   entry: Entry;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const t = useTheme();
+  const content = (
+    <Card style={{ height: "100%", minHeight: 170 }}>
+      <Row style={{ justifyContent: "space-between" }}>
+        <Chip>{entry.type}</Chip>
+        <Row>
+          {entry.favorite && <Icon name="star" size={14} color={t.accent} />}
+          <Label size={11} muted>
+            {new Date(entry.createdAt).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}
+          </Label>
+        </Row>
+      </Row>
+      <Label size={17} bold>
+        {titleOf(entry)}
+      </Label>
+      <Text
+        numberOfLines={3}
+        style={{ color: t.muted, fontSize: 13, lineHeight: 21 }}
+      >
+        {entry.content}
+      </Text>
+      <Row>
+        {entry.tags.slice(0, 3).map((tag) => (
+          <Label key={tag} size={11} style={{ color: t.accent }}>
+            #{tag}
+          </Label>
+        ))}
+        {entry.excludeAI && <Icon name="shield" size={13} />}
+      </Row>
+    </Card>
+  );
+  if (!onOpen) return content;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${titleOf(entry)}`}
       onPress={onOpen}
-      style={({ pressed }) => ({
-        opacity: 1,
-        flex: 1,
-        minWidth: 240,
-        maxWidth: 540,
-      })}
+      style={{ flex: 1, minWidth: 240, maxWidth: 540 }}
     >
-      <Card style={{ height: "100%", minHeight: 170 }}>
-        <Row style={{ justifyContent: "space-between" }}>
-          <Chip>{entry.type}</Chip>
-          <Row>
-            {entry.favorite && <Icon name="star" size={14} color={t.accent} />}
-            <Label size={11} muted>
-              {new Date(entry.createdAt).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-              })}
-            </Label>
-          </Row>
-        </Row>
-        <Label size={17} bold>
-          {titleOf(entry)}
-        </Label>
-        <Text
-          numberOfLines={3}
-          style={{ color: t.muted, fontSize: 13, lineHeight: 21 }}
-        >
-          {entry.content}
-        </Text>
-        <Row>
-          {entry.tags.slice(0, 3).map((tag) => (
-            <Label key={tag} size={11} style={{ color: t.accent }}>
-              #{tag}
-            </Label>
-          ))}
-          {entry.excludeAI && <Icon name="shield" size={13} />}
-        </Row>
-      </Card>
+      {content}
     </Pressable>
   );
 }
