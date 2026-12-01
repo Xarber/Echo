@@ -68,3 +68,12 @@ only to the authenticated Echo session and is refreshed at sign-in. Existing
 linked sessions created before profile storage can continue with X-Center ID
 again to populate the profile on the same diary account. The web callback
 returns to Settings so the completed sign-in and account controls are visible.
+
+Echo requests `offline_access` during managed sign-in so X-Center ID presents
+its Stay signed in consent. A declined grant creates a short Echo session
+bounded by the provider token expiry. With consent, the API keeps the provider
+refresh token in its private database and rotates it on authenticated requests
+near expiry. Renewal extends the Echo session for 14 days. Failed or uncertain
+renewal ends the session and requires sign-in again. Web sign-in uses a secure
+HTTP-only same-origin cookie. Existing native clients keep their separate Echo
+session through the platform credential store.

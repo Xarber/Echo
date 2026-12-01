@@ -50,6 +50,75 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
     );
     const completed = await claim();
     assert.equal(completed.statusCode, 200);
+    const webStart = await app.inject({
+      method: "POST",
+      url: "/auth/xcenter/prepare",
+      payload: { challenge },
+    });
+    const webId = webStart.json().id;
+    db.prepare("UPDATE xcenter_logins SET subject=?,renewal=? WHERE id=?").run(
+      "provider-user",
+      JSON.stringify({
+        expiry: Date.now() + 600_000,
+        refresh: "fixture-refresh",
+      }),
+      webId,
+    );
+    const web = await app.inject({
+      method: "POST",
+      url: "/auth/xcenter/claim",
+      headers: { origin: "https://echo.example" },
+      payload: { id: webId, proof, web: true },
+    });
+    assert.equal(web.statusCode, 200);
+    assert.equal(web.json().token, undefined);
+    const cookie = String(web.headers["set-cookie"]);
+    assert.match(cookie, /Secure; HttpOnly; SameSite=Strict; Max-Age=1209600/);
+    const cookieHeader = cookie.split(";")[0];
+    assert.equal(
+      (
+        await app.inject({
+          url: "/account",
+          headers: {
+            cookie: cookieHeader,
+            "x-echo-account": web.json().userId,
+          },
+        })
+      ).statusCode,
+      200,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/auth/logout",
+          headers: { cookie: cookieHeader, origin: "https://other.example" },
+        })
+      ).statusCode,
+      401,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/auth/logout",
+          headers: { cookie: cookieHeader, origin: "https://echo.example" },
+        })
+      ).statusCode,
+      200,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          url: "/account",
+          headers: {
+            cookie: cookieHeader,
+            "x-echo-account": web.json().userId,
+          },
+        })
+      ).statusCode,
+      401,
+    );
     assert.equal((await claim()).statusCode, 410);
     const settingsUrl = "/auth/xcenter/settings";
     const headers = { authorization: `Bearer ${completed.json().token}` };

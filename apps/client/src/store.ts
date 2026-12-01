@@ -272,6 +272,9 @@ export async function api(path: string, body?: unknown, method?: string) {
     method: method || (body ? "POST" : "GET"),
     headers: {
       "Content-Type": "application/json",
+      ...(state.meta.syncOrigin === base && state.meta.accountId
+        ? { "X-Echo-Account": state.meta.accountId }
+        : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -283,7 +286,7 @@ export async function api(path: string, body?: unknown, method?: string) {
 }
 export async function bindSyncSession(
   origin: string,
-  data: { userId: string; token: string },
+  data: { userId: string; token?: string },
 ) {
   await exclusive(async () => {
     if (origin !== activeApiUrl(state.meta.preferences))
@@ -292,14 +295,15 @@ export async function bindSyncSession(
       await fetch(`${origin}/auth/logout`, {
         method: "POST",
         redirect: "error",
-        headers: { Authorization: `Bearer ${data.token}` },
+        headers: data.token ? { Authorization: `Bearer ${data.token}` } : {},
       });
       throw new Error(
         "This diary is bound to a different sync account. Sign in with that account or export a backup before resetting the binding.",
       );
     }
     const previousToken = await getSession();
-    await saveSession(data.token);
+    if (data.token) await saveSession(data.token);
+    else await clearSession();
     try {
       await save(state.records, {
         ...state.meta,
@@ -316,7 +320,7 @@ export async function bindSyncSession(
   });
 }
 export async function resetSyncBinding() {
-  await clearSession();
+  await logout().catch(() => clearSession());
   await exclusive(async () => {
     await save(state.records, {
       ...state.meta,

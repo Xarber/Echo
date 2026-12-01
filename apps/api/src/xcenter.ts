@@ -20,7 +20,12 @@ const browserCookie = (value: string, age: number) =>
 export function registerXCenter(
   app: FastifyInstance,
   db: DatabaseSync,
-  issue: (user: string) => string,
+  issue: (
+    user: string,
+    expiry: number,
+    refresh?: string,
+    accessExpiry?: number,
+  ) => string,
   findOwner: (request: {
     headers: { authorization?: string };
   }) => Promise<string>,
@@ -87,6 +92,14 @@ export function registerXCenter(
       db.exec(`ALTER TABLE ${table} ADD COLUMN profile TEXT`);
   }
 
+  if (
+    !db
+      .prepare("PRAGMA table_info(xcenter_logins)")
+      .all()
+      .some((column) => column.name === "renewal")
+  )
+    db.exec("ALTER TABLE xcenter_logins ADD COLUMN renewal TEXT");
+
   let sdk: ReturnType<typeof createXCenterOIDC> | undefined;
   function oidc() {
     return (sdk ??= createXCenterOIDC({
@@ -94,12 +107,104 @@ export function registerXCenter(
       clientSecret,
       redirectUri,
       file: false,
-      scopes: ["openid", "profile"],
+      scopes: ["openid", "profile", "offline_access"],
     }).catch((error) => {
       sdk = undefined;
       throw error;
     }));
   }
+  const sessionCookie = "__Host-echo-session";
+  const cookie = (token: string, age: number) =>
+    `${sessionCookie}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.headers.authorization) return;
+    if (
+      !["GET", "HEAD"].includes(req.method) &&
+      req.headers.origin !== callback.origin
+    )
+      return;
+    const token = req.headers.cookie?.match(
+      /(?:^|;\s*)__Host-echo-session=([A-Za-z0-9_-]{43})(?:;|$)/,
+    )?.[1];
+    if (!token) return;
+    if (req.url !== "/auth/logout" && req.url !== "/auth/xcenter/claim") {
+      const session = db
+        .prepare("SELECT user_id FROM sessions WHERE token_hash=?")
+        .get(digest(token));
+      if (!session || session.user_id !== req.headers["x-echo-account"]) return;
+    }
+    req.headers.authorization = `Bearer ${token}`;
+    if (req.url === "/auth/logout") reply.header("Set-Cookie", cookie("", 0));
+  });
+
+  const inFlight = new Map<string, Promise<void>>();
+  app.addHook("onRequest", async (req, reply) => {
+    const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    if (!bearer || req.url === "/auth/logout") return;
+    const hash = digest(bearer);
+    const pending = inFlight.get(hash);
+    if (pending) return pending;
+    const now = Date.now();
+    const row = db
+      .prepare(
+        `SELECT r.refresh FROM xcenter_session_renewal r
+      JOIN sessions s USING(token_hash) WHERE r.token_hash=? AND r.access_expiry<=? AND s.expires_at>?`,
+      )
+      .get(hash, now + 60_000, now) as { refresh: string | null } | undefined;
+    if (!row) return;
+    if (!row.refresh) {
+      db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash);
+      return;
+    }
+    const refresh = row.refresh;
+    const locked = db
+      .prepare(
+        "UPDATE xcenter_session_renewal SET refresh=NULL WHERE token_hash=? AND refresh=?",
+      )
+      .run(hash, refresh);
+    if (!locked.changes) return;
+    const operation = (async () => {
+      try {
+        const tokens = await (await oidc()).refresh(refresh);
+        if (!tokens.refresh_token || tokens.refresh_token === refresh)
+          throw new Error("Missing rotated refresh token");
+        const updatedAt = Date.now();
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          db.prepare(
+            "UPDATE xcenter_session_renewal SET refresh=?,access_expiry=? WHERE token_hash=?",
+          ).run(
+            tokens.refresh_token,
+            updatedAt +
+              Math.min(600, Math.max(0, tokens.expires_in ?? 600)) * 1000,
+            hash,
+          );
+          db.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?").run(
+            updatedAt + 14 * 86400000,
+            hash,
+          );
+          db.exec("COMMIT");
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      } catch {
+        // A consumed token must never be attempted a second time.
+        db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash);
+      }
+    })();
+    inFlight.set(hash, operation);
+    try {
+      await operation;
+      if (
+        req.headers.cookie?.includes(`${sessionCookie}=${bearer}`) &&
+        db.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(hash)
+      )
+        reply.header("Set-Cookie", cookie(bearer, 14 * 86400));
+    } finally {
+      inFlight.delete(hash);
+    }
+  });
   app.get("/auth/xcenter", async (_, reply) =>
     reply.header("Cache-Control", "no-store").send({ clientId }),
   );
@@ -233,7 +338,7 @@ export function registerXCenter(
     db.prepare("UPDATE xcenter_logins SET tx=NULL WHERE id=?").run(row.id);
     reply.header("Set-Cookie", browserCookie("", 0));
     try {
-      const { identity } = await (
+      const { identity, tokens } = await (
         await oidc()
       ).complete(url, JSON.parse(row.tx) as LoginTransaction);
       if (!identity.sub) throw new Error("Missing account identity");
@@ -255,9 +360,13 @@ export function registerXCenter(
         name || username
           ? JSON.stringify({ name: name || username, username, picture })
           : null;
+      const expiry =
+        Date.now() +
+        Math.min(600, Math.max(0, tokens.expires_in ?? 600)) * 1000;
+      const renewal = JSON.stringify({ expiry, refresh: tokens.refresh_token });
       db.prepare(
-        "UPDATE xcenter_logins SET subject=?,profile=? WHERE id=? AND expiry>?",
-      ).run(identity.sub, profile, row.id, Date.now());
+        "UPDATE xcenter_logins SET subject=?,profile=?,renewal=? WHERE id=? AND expiry>?",
+      ).run(identity.sub, profile, renewal, row.id, Date.now());
       return reply.redirect(
         new URL("/settings?echoAccount=complete", callback).href,
       );
@@ -269,8 +378,12 @@ export function registerXCenter(
     }
   });
   app.post("/auth/xcenter/claim", async (req, reply) => {
-    const { id, proof } = z
-      .object({ id: proofSchema, proof: proofSchema })
+    const { id, proof, web } = z
+      .object({
+        id: proofSchema,
+        proof: proofSchema,
+        web: z.boolean().optional(),
+      })
       .parse(req.body);
     reply.header("Cache-Control", "no-store");
     const linkOwner = req.headers.authorization ? await findOwner(req) : null;
@@ -278,13 +391,14 @@ export function registerXCenter(
     try {
       const row = db
         .prepare(
-          "SELECT subject,link_user,profile FROM xcenter_logins WHERE id=? AND proof=? AND expiry>?",
+          "SELECT subject,link_user,profile,renewal FROM xcenter_logins WHERE id=? AND proof=? AND expiry>?",
         )
         .get(id, digest(proof), Date.now()) as
         | {
             subject: string | null;
             link_user: string | null;
             profile: string | null;
+            renewal: string | null;
           }
         | undefined;
       if (!row) {
@@ -344,8 +458,28 @@ export function registerXCenter(
         db.prepare(
           "UPDATE xcenter_identities SET profile=? WHERE user_id=?",
         ).run(row.profile, userId);
-      const token = issue(userId);
+      const { expiry, refresh } = row.renewal
+        ? (JSON.parse(row.renewal) as { expiry: number; refresh?: string })
+        : { expiry: Date.now() + 600_000, refresh: undefined };
+      const token = issue(
+        userId,
+        refresh ? Date.now() + 14 * 86400000 : expiry,
+        refresh,
+        expiry,
+      );
       db.exec("COMMIT");
+      if (web && req.headers.origin === callback.origin) {
+        reply.header(
+          "Set-Cookie",
+          refresh
+            ? cookie(token, 14 * 86400)
+            : cookie(
+                token,
+                Math.max(0, Math.floor((expiry - Date.now()) / 1000)),
+              ),
+        );
+        return { userId };
+      }
       return { userId, token };
     } catch (error) {
       db.exec("ROLLBACK");

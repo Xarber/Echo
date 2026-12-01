@@ -53,7 +53,7 @@ async function claim({ origin, id, proof }: Pickup, signal?: AbortSignal) {
       "Content-Type": "application/json",
       ...(session ? { Authorization: `Bearer ${session}` } : {}),
     },
-    body: JSON.stringify({ id, proof }),
+    body: JSON.stringify({ id, proof, web: Platform.OS === "web" }),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
       : AbortSignal.timeout(15_000),
@@ -62,7 +62,10 @@ async function claim({ origin, id, proof }: Pickup, signal?: AbortSignal) {
   if (!response.ok)
     throw new Error("Sign-in could not be completed. Try again.");
   const { userId, token } = await response.json();
-  if (typeof userId !== "string" || typeof token !== "string")
+  if (
+    typeof userId !== "string" ||
+    (Platform.OS !== "web" && typeof token !== "string")
+  )
     throw new Error("The server returned an invalid session.");
   if (signal?.aborted) return false;
   await bindSyncSession(origin, { userId, token });

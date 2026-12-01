@@ -55,13 +55,28 @@ export async function buildServer(options: { databasePath?: string } = {}) {
       });
     return session.user_id;
   }
-  function session(userId: string) {
+  db.exec(`CREATE TABLE IF NOT EXISTS xcenter_session_renewal (
+    token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    refresh TEXT, access_expiry INTEGER NOT NULL
+  )`);
+  function session(
+    userId: string,
+    expiry: number,
+    refresh?: string,
+    accessExpiry?: number,
+  ) {
     const token = randomBytes(32).toString("base64url");
     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
       digest(token),
       userId,
-      Date.now() + 30 * 86400000,
+      expiry,
     );
+    if (refresh && accessExpiry !== undefined)
+      db.prepare("INSERT INTO xcenter_session_renewal VALUES(?,?,?)").run(
+        digest(token),
+        refresh,
+        accessExpiry,
+      );
     return token;
   }
   registerXCenter(app, db, session, owner);
