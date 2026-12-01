@@ -93,7 +93,7 @@ export function XCenterAccount({
 }: {
   notify: (message: string) => void;
 }) {
-  const { meta } = useStore();
+  const { meta, sessionGeneration } = useStore();
   const origin = activeApiUrl(meta.preferences);
   const [clientId, setClientId] = useState<string>();
   const [profile, setProfile] = useState<{
@@ -144,7 +144,7 @@ export function XCenterAccount({
     return () => {
       active = false;
     };
-  }, [origin, meta.accountId]);
+  }, [origin, meta.accountId, sessionGeneration]);
   if (!clientId || (Platform.OS !== "ios" && Platform.OS !== "web"))
     return null;
 

@@ -1,12 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Web credentials intentionally last only for this tab; never included in backups.
+// The app session must survive the same-tab HTTPS sign-in redirect.
+// It remains scoped to this origin and tab and is excluded from all backups.
+const key = "echo-api-session";
 let token: string | null = null;
 export async function getSession() {
-  return token;
+  try {
+    return sessionStorage.getItem(key) ?? token;
+  } catch {
+    return token;
+  }
 }
 export async function saveSession(value: string) {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // The in-memory session still works while the page remains open.
+  }
   token = value;
 }
 export async function clearSession() {
-  token = null;
+  try {
+    sessionStorage.removeItem(key);
+  } finally {
+    token = null;
+  }
 }

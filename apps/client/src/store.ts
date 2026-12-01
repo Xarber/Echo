@@ -68,6 +68,7 @@ type Snapshot = {
   loaded: boolean;
   error: string | null;
   syncing: boolean;
+  sessionGeneration: number;
 };
 let state: Snapshot = {
   records: [],
@@ -82,6 +83,7 @@ let state: Snapshot = {
   loaded: false,
   error: null,
   syncing: false,
+  sessionGeneration: 0,
 };
 const listeners = new Set<() => void>();
 function emit() {
@@ -296,12 +298,21 @@ export async function bindSyncSession(
         "This diary is bound to a different sync account. Sign in with that account or export a backup before resetting the binding.",
       );
     }
-    await save(state.records, {
-      ...state.meta,
-      accountId: data.userId,
-      syncOrigin: origin,
-    });
+    const previousToken = await getSession();
     await saveSession(data.token);
+    try {
+      await save(state.records, {
+        ...state.meta,
+        accountId: data.userId,
+        syncOrigin: origin,
+      });
+    } catch (error) {
+      if (previousToken) await saveSession(previousToken);
+      else await clearSession();
+      throw error;
+    }
+    state = { ...state, sessionGeneration: state.sessionGeneration + 1 };
+    emit();
   });
 }
 export async function resetSyncBinding() {
