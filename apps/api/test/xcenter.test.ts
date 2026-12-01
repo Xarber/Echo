@@ -42,8 +42,10 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
     assert.equal((await claim("b".repeat(64))).statusCode, 410);
     assert.equal((await claim()).statusCode, 202);
     // Substitute the result of an already validated provider callback.
-    db.prepare("UPDATE xcenter_logins SET subject=? WHERE id=?").run(
+    const profile = { name: "Example Writer", username: "example-writer" };
+    db.prepare("UPDATE xcenter_logins SET subject=?,profile=? WHERE id=?").run(
       "provider-user",
+      JSON.stringify(profile),
       id,
     );
     const completed = await claim();
@@ -52,6 +54,9 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
     const settingsUrl = "/auth/xcenter/settings";
     const headers = { authorization: `Bearer ${completed.json().token}` };
     assert.equal((await app.inject(settingsUrl)).statusCode, 401);
+    const account = await app.inject({ url: "/account", headers });
+    assert.equal(account.headers["cache-control"], "no-store");
+    assert.deepEqual(account.json().profile, profile);
     const payload = {
       revision: 0,
       settings: { theme: "dark", autoCheck: true },

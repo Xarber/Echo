@@ -61,3 +61,10 @@ Once a verified app database key is provisioned, the operator can run
 the deployed `BUILD_COMMIT`. It writes a private, versioned deployment receipt
 keyed by commit and reads it back. Repeated invocations preserve an existing
 matching receipt. The record contains the service name and commit only.
+
+Echo stores the display name and username returned by validated X-Center ID
+UserInfo, plus a provider-hosted photo URL when supplied. The profile is served
+only to the authenticated Echo session and is refreshed at sign-in. Existing
+linked sessions created before profile storage can continue with X-Center ID
+again to populate the profile on the same diary account. The web callback
+returns to Settings so the completed sign-in and account controls are visible.

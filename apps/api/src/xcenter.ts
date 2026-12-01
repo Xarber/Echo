@@ -77,6 +77,16 @@ export function registerXCenter(
     );
   `);
 
+  for (const table of ["xcenter_logins", "xcenter_identities"] as const) {
+    if (
+      !db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .some((column) => column.name === "profile")
+    )
+      db.exec(`ALTER TABLE ${table} ADD COLUMN profile TEXT`);
+  }
+
   let sdk: ReturnType<typeof createXCenterOIDC> | undefined;
   function oidc() {
     return (sdk ??= createXCenterOIDC({
@@ -227,13 +237,35 @@ export function registerXCenter(
         await oidc()
       ).complete(url, JSON.parse(row.tx) as LoginTransaction);
       if (!identity.sub) throw new Error("Missing account identity");
+      const name =
+        typeof identity.name === "string"
+          ? identity.name.trim().slice(0, 256)
+          : "";
+      const username =
+        typeof identity.preferred_username === "string"
+          ? identity.preferred_username.trim().slice(0, 128)
+          : "";
+      const picture =
+        typeof identity.picture === "string" &&
+        identity.picture.length < 2048 &&
+        identity.picture.startsWith(`${issuer}/`)
+          ? identity.picture
+          : undefined;
+      const profile =
+        name || username
+          ? JSON.stringify({ name: name || username, username, picture })
+          : null;
       db.prepare(
-        "UPDATE xcenter_logins SET subject=? WHERE id=? AND expiry>?",
-      ).run(identity.sub, row.id, Date.now());
-      return reply.redirect(new URL("/?echoAccount=complete", callback).href);
+        "UPDATE xcenter_logins SET subject=?,profile=? WHERE id=? AND expiry>?",
+      ).run(identity.sub, profile, row.id, Date.now());
+      return reply.redirect(
+        new URL("/settings?echoAccount=complete", callback).href,
+      );
     } catch {
       db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(row.id);
-      return reply.redirect(new URL("/?echoAccount=retry", callback).href);
+      return reply.redirect(
+        new URL("/settings?echoAccount=retry", callback).href,
+      );
     }
   });
   app.post("/auth/xcenter/claim", async (req, reply) => {
@@ -246,10 +278,15 @@ export function registerXCenter(
     try {
       const row = db
         .prepare(
-          "SELECT subject,link_user FROM xcenter_logins WHERE id=? AND proof=? AND expiry>?",
+          "SELECT subject,link_user,profile FROM xcenter_logins WHERE id=? AND proof=? AND expiry>?",
         )
         .get(id, digest(proof), Date.now()) as
-        { subject: string | null; link_user: string | null } | undefined;
+        | {
+            subject: string | null;
+            link_user: string | null;
+            profile: string | null;
+          }
+        | undefined;
       if (!row) {
         db.exec("ROLLBACK");
         return reply
@@ -298,13 +335,15 @@ export function registerXCenter(
           db.prepare(
             "UPDATE users SET email=?,password='external' WHERE id=?",
           ).run(`${userId}@xcenter.invalid`, userId);
-        db.prepare("INSERT INTO xcenter_identities VALUES(?,?,?)").run(
-          issuer,
-          row.subject,
-          userId,
-        );
+        db.prepare(
+          "INSERT INTO xcenter_identities (issuer,subject,user_id) VALUES(?,?,?)",
+        ).run(issuer, row.subject, userId);
       }
       db.prepare("DELETE FROM xcenter_logins WHERE id=?").run(id);
+      if (row.profile)
+        db.prepare(
+          "UPDATE xcenter_identities SET profile=? WHERE user_id=?",
+        ).run(row.profile, userId);
       const token = issue(userId);
       db.exec("COMMIT");
       return { userId, token };

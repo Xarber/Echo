@@ -96,11 +96,36 @@ export function XCenterAccount({
   const { meta } = useStore();
   const origin = activeApiUrl(meta.preferences);
   const [clientId, setClientId] = useState<string>();
+  const [profile, setProfile] = useState<{
+    name: string;
+    username: string;
+    photo?: { uri: string };
+  } | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  async function loadProfile() {
+    const account = await api("/account");
+    const value = account?.profile;
+    const profile =
+      value &&
+      typeof value.name === "string" &&
+      typeof value.username === "string"
+        ? {
+            name: value.name,
+            username: value.username,
+            photo:
+              typeof value.picture === "string" &&
+              value.picture.startsWith("https://id.xcenter.it/")
+                ? { uri: value.picture }
+                : undefined,
+          }
+        : null;
+    return { signedIn: account?.xcenter === true, profile };
+  }
   useEffect(() => {
     let active = true;
     setClientId(undefined);
     setSignedIn(false);
+    setProfile(null);
     if (origin.startsWith("https://"))
       void api("/auth/xcenter")
         .then((config) => {
@@ -108,9 +133,12 @@ export function XCenterAccount({
         })
         .catch(() => {});
     if (meta.accountId)
-      void api("/account")
+      void loadProfile()
         .then((account) => {
-          if (active) setSignedIn(account?.xcenter === true);
+          if (active) {
+            setSignedIn(account.signedIn);
+            setProfile(account.profile);
+          }
         })
         .catch(() => {});
     return () => {
@@ -121,44 +149,54 @@ export function XCenterAccount({
     return null;
 
   return (
-    <AccountOverview
-      clientId={clientId}
-      profile={signedIn ? { name: "Echo account", username: "Echo" } : null}
-      settings={signedIn ? <SyncedSettings notify={notify} /> : undefined}
-      onSignOut={async () => {
-        await logout();
-        setSignedIn(false);
-        notify("Signed out");
-      }}
-      onSignIn={
-        Platform.OS === "web"
-          ? async () => {
-              if (origin !== `${window.location.origin}/api`)
-                throw new Error("Sign-in requires Echo’s own website.");
-              const { url, ...pickup } = await prepare(origin);
-              sessionStorage.setItem(storageKey, JSON.stringify(pickup));
-              window.location.assign(url);
-            }
-          : undefined
-      }
-      iosBackendSignIn={{
-        begin: async () => {
-          const pickup = await prepare(origin);
-          return {
-            url: pickup.url,
-            complete: async (signal) => {
-              while (!signal.aborted) {
-                if (await claim(pickup, signal)) {
-                  setSignedIn(true);
-                  return;
-                }
-                await new Promise((resolve) => setTimeout(resolve, 1800));
+    <>
+      {signedIn && !profile && (
+        <Label muted>
+          Continue with X-Center ID to load your profile on this device.
+        </Label>
+      )}
+      <AccountOverview
+        clientId={clientId}
+        profile={profile}
+        settings={signedIn ? <SyncedSettings notify={notify} /> : undefined}
+        onSignOut={async () => {
+          await logout();
+          setSignedIn(false);
+          setProfile(null);
+          notify("Signed out");
+        }}
+        onSignIn={
+          Platform.OS === "web"
+            ? async () => {
+                if (origin !== `${window.location.origin}/api`)
+                  throw new Error("Sign-in requires Echo’s own website.");
+                const { url, ...pickup } = await prepare(origin);
+                sessionStorage.setItem(storageKey, JSON.stringify(pickup));
+                window.location.assign(url);
               }
-            },
-          };
-        },
-      }}
-    />
+            : undefined
+        }
+        iosBackendSignIn={{
+          begin: async () => {
+            const pickup = await prepare(origin);
+            return {
+              url: pickup.url,
+              complete: async (signal) => {
+                while (!signal.aborted) {
+                  if (await claim(pickup, signal)) {
+                    const account = await loadProfile();
+                    setSignedIn(account.signedIn);
+                    setProfile(account.profile);
+                    return;
+                  }
+                  await new Promise((resolve) => setTimeout(resolve, 1800));
+                }
+              },
+            };
+          },
+        }}
+      />
+    </>
   );
 }
 

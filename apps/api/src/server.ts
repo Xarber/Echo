@@ -78,7 +78,7 @@ export async function buildServer(options: { databasePath?: string } = {}) {
     );
     return { ok: true };
   });
-  app.get("/account", async (req) => {
+  app.get("/account", async (req, reply) => {
     const id = await owner(req);
     const account = db
       .prepare(
@@ -87,13 +87,24 @@ export async function buildServer(options: { databasePath?: string } = {}) {
       .get(id);
     if (!account) return null;
     const { external, email, ...publicAccount } = account;
-    const xcenter = Boolean(
+    const identity =
       process.env.XCENTER_REDIRECT_URI &&
       process.env.XCENTER_CLIENT_ID &&
-      process.env.XCENTER_CLIENT_SECRET &&
-      db.prepare("SELECT 1 FROM xcenter_identities WHERE user_id=?").get(id),
-    );
-    return { ...publicAccount, email: external ? null : email, xcenter };
+      process.env.XCENTER_CLIENT_SECRET
+        ? db
+            .prepare("SELECT profile FROM xcenter_identities WHERE user_id=?")
+            .get(id)
+        : undefined;
+    reply.header("Cache-Control", "no-store");
+    return {
+      ...publicAccount,
+      email: external ? null : email,
+      xcenter: Boolean(identity),
+      profile:
+        typeof identity?.profile === "string"
+          ? JSON.parse(identity.profile)
+          : null,
+    };
   });
   app.delete("/account", async (req) => {
     const id = await owner(req);
