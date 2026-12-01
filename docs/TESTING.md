@@ -10,7 +10,8 @@ Native JS export is only a bundle check. Native compilation is a separate CI wor
 
 Additional production-browser tests cover exact attachment export bytes/JSON round-trip, scoped mocked AI with explicit acceptance/source linkage, text Share Target draft protection, synthetic staged PWA update notes/activation, unreadable-record write protection, and multiple-tab writer locking.
 
-The manually dispatched **Android compile verification** workflow compiles
+On `testing`, manually dispatch **Mobile distribution builds** to run only
+**Android compile verification**. The job compiles
 release sources without the distribution keystore. Its result covers source
 compilation only. The signed APK and AAB still use the distribution workflow.
 
