@@ -11,3 +11,11 @@ Run from GitHub Actions UI or `gh workflow run mobile-build.yml --ref testing` f
 Device unsigned IPA requires signing before ordinary installation. Simulator bundles cannot be installed as physical-device IPA. AAB is a store artifact, not a directly installable APK. Before any release, verify native architectures/package IDs/version/build/signing, complete required artifacts, calculate checksums, match source commit, and validate actual download URLs.
 
 Production publication automation, GitHub-generated client update manifests, native in-app download/install and store update flows are not complete. No AltSource/Obtainium endpoint or sources-v1.0 release exists. Do not expose failed/incomplete artifacts as updates. PWA service-worker update activation and staged-release notes are implemented and tested with an isolated synthetic build. Full native release-note/version integration remains tracked in ROADMAP.md.
+
+## Android release identity
+
+The owner authorized Echo's new Android release key on December 1, 2026.
+GitHub Actions has the four release signing secrets. The local recovery copy
+is held outside the repository in a restricted signing directory. The new
+key can upgrade packages signed with this same identity. Installations signed
+with a different key require a separate migration or reinstall.
