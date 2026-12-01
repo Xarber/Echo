@@ -42,7 +42,11 @@ test("X-Center pickup binds proof, consumes the transaction and isolates account
     assert.equal((await claim("b".repeat(64))).statusCode, 410);
     assert.equal((await claim()).statusCode, 202);
     // Substitute the result of an already validated provider callback.
-    const profile = { name: "Example Writer", username: "example-writer" };
+    const profile = {
+      name: "Example Writer",
+      username: "example-writer",
+      picture: "data:image/png;base64,AA==",
+    };
     db.prepare("UPDATE xcenter_logins SET subject=?,profile=? WHERE id=?").run(
       "provider-user",
       JSON.stringify(profile),

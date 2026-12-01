@@ -117,7 +117,9 @@ export function XCenterAccount({
             username: value.username,
             photo:
               typeof value.picture === "string" &&
-              value.picture.startsWith("https://id.xcenter.it/")
+              /^data:image\/(?:png|jpeg|webp|gif|avif);base64,/.test(
+                value.picture,
+              )
                 ? { uri: value.picture }
                 : undefined,
           }

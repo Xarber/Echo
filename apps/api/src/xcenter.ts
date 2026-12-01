@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { FastifyInstance } from "fastify";
 import {
   createServiceClient,
+  createUserClient,
   createXCenterOIDC,
   issuer,
   type LoginTransaction,
@@ -350,12 +351,7 @@ export function registerXCenter(
         typeof identity.preferred_username === "string"
           ? identity.preferred_username.trim().slice(0, 128)
           : "";
-      const picture =
-        typeof identity.picture === "string" &&
-        identity.picture.length < 2048 &&
-        identity.picture.startsWith(`${issuer}/`)
-          ? identity.picture
-          : undefined;
+      const picture = await accountPhoto(clientId, tokens.access_token);
       const profile =
         name || username
           ? JSON.stringify({ name: name || username, username, picture })
@@ -486,4 +482,50 @@ export function registerXCenter(
       throw error;
     }
   });
+}
+
+const photoTypes = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+const photoLimit = 1024 * 1024;
+
+async function accountPhoto(clientId: string, accessToken: string) {
+  try {
+    const client = createUserClient({
+      clientId,
+      getAccessToken: () => accessToken,
+    });
+    const response = await client.avatar({ signal: AbortSignal.timeout(2500) });
+    const type = response.headers.get("content-type")?.split(";")[0].trim();
+    if (
+      !type ||
+      !photoTypes.has(type) ||
+      !response.body ||
+      Number(response.headers.get("content-length")) > photoLimit
+    ) {
+      await response.body?.cancel();
+      return;
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > photoLimit) {
+        await reader.cancel();
+        return;
+      }
+      chunks.push(value);
+    }
+    if (size)
+      return `data:${type};base64,${Buffer.concat(chunks).toString("base64")}`;
+  } catch {
+    // An unavailable or missing photo must never interrupt sign-in.
+  }
 }

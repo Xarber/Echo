@@ -77,3 +77,9 @@ near expiry. Renewal extends the Echo session for 14 days. Failed or uncertain
 renewal ends the session and requires sign-in again. Web sign-in uses a secure
 HTTP-only same-origin cookie. Existing native clients keep their separate Echo
 session through the platform credential store.
+
+Echo loads the private profile photo through the managed SDK's authenticated
+avatar endpoint during sign-in. It keeps a bounded copy of the supported
+raster image with the account profile and returns it through the authenticated
+account endpoint. A missing or unavailable photo leaves the account usable.
+Signing in again refreshes a photo or upgrades a previously saved profile.
